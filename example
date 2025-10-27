@@ -1,0 +1,122 @@
+#include <Arduino.h>
+#include <MPR121.h>
+//#include <Streaming.h>
+
+#include "Constants.h"
+
+
+MPR121 mpr121; // creates an object/ not initialized
+
+void setup()
+{
+  
+  Serial.begin(constants::baud);
+
+  
+  mpr121.setupSingleDevice(*constants::wire_ptr,
+    constants::device_address,
+    constants::fast_mode);
+
+  mpr121.setAllChannelsThresholds(constants::touch_threshold,
+    constants::release_threshold); // if i increase the sensitivity what happens
+
+    //what is debounce/ in the spec sheet
+  mpr121.setDebounce(constants::device_address,
+    constants::touch_debounce,
+    constants::release_debounce);
+
+    
+  mpr121.setBaselineTracking(constants::device_address,
+    constants::baseline_tracking);
+    
+  mpr121.setChargeDischargeCurrent(constants::device_address,
+    constants::charge_discharge_current);
+    
+  mpr121.setChargeDischargeTime(constants::device_address,
+    constants::charge_discharge_time);
+    
+  mpr121.setFirstFilterIterations(constants::device_address,
+    constants::first_filter_iterations);
+    
+  mpr121.setSecondFilterIterations(constants::device_address,
+    constants::second_filter_iterations);
+
+    //the sample period is time between capacitive readings
+  mpr121.setSamplePeriod(constants::device_address,
+    constants::sample_period);
+
+// we start the channels on the sensor, theyre different values for prox, currently at 0-11
+  mpr121.startChannels(constants::physical_channel_count,
+    constants::proximity_mode);
+}
+
+void loop()
+{
+  delay(constants::loop_delay);
+
+  // what exactly is communicating?, either way signals are being sent
+  if (!mpr121.communicating(constants::device_address))
+  {
+    Serial.println("mpr121 device not commmunicating!\n");
+    return;
+  }
+
+// counts the channels that are available in sensor, 13 total
+  uint8_t channel_count = mpr121.getChannelCount();
+ Serial.println();
+  // why 2 serial print lines, println starts a new line after
+//  Serial.print("channel_count: ");
+//  Serial.println(channel_count);
+
+  //recieves the channels that are activated, could double check this by changing the number of initialized channels
+  uint8_t running_channel_count = mpr121.getRunningChannelCount();
+//  Serial.print("running_channel_count: ");
+//  Serial.println(running_channel_count);
+
+
+  uint16_t touch_status = mpr121.getTouchStatus(constants::device_address);
+//  Serial.print("touch_status: ");
+
+  // prints which channels are touched in binary
+//  Serial.println(touch_status, BIN);
+
+  // is overcurrent what happens when there's too much current??
+  // if pvercurrent detected it restarts device
+  if (mpr121.overCurrentDetected(touch_status))
+  {
+    Serial.println("Over current detected!\n");
+    mpr121.startChannels(constants::physical_channel_count,
+      constants::proximity_mode);
+    return;
+  }
+
+  //will tell the amount/which channels are touched if they are sensing something
+  bool any_touched = mpr121.anyTouched(touch_status); //bool returns 0 or 1, true/false
+//  Serial.print("any_touched: ");
+//  Serial.println(any_touched);
+
+// when prox is working, it can tell when the object it wants to sense is out of range??
+  uint16_t out_of_range_status = mpr121.getOutOfRangeStatus(constants::device_address);
+//  Serial.print("out_of_range_status: ");
+//  Serial.println(out_of_range_status, BIN);
+
+//  Serial.print("channel_filtered_data: ");
+
+  for(int8_t i=running_channel_count-1; i>=0; i--){
+    uint16_t channel_filtered_data = mpr121.getChannelFilteredData(i);  uint16_t channel_baseline_data = mpr121.getChannelBaselineData(i);
+    int16_t baselined_data = channel_baseline_data - channel_filtered_data;
+    String channel_name = "Channel " + String(i) + ":" ;
+    Serial.print(channel_name) ; // hiw do i make this as the header rather than a row. needs its own row, with 12 columns for the amounts
+    Serial.print(baselined_data); Serial.print("\t"); // \t is the column delimiter while ; is a row delimiter
+   
+  }
+  Serial.println();
+// 
+//  Serial.print("channel_baseline_data: ");
+//  for(int8_t i=running_channel_count-1; i>=0; i--){
+//    uint16_t channel_baseline_data = mpr121.getChannelBaselineData(i);
+//    Serial.print(channel_baseline_data); Serial.print("\t");
+//  }
+
+//  Serial.println();
+}
